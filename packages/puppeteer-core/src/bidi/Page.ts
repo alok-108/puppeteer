@@ -749,17 +749,12 @@ export class BidiPage extends Page {
 
     this.#fileChooserDeferreds.add(deferred);
 
-    if (options.signal) {
-      options.signal.addEventListener(
-        'abort',
-        () => {
-          deferred.reject(options.signal?.reason);
-        },
-        {once: true},
-      );
-    }
+    const onAbort = () => {
+      deferred.reject(options.signal?.reason);
+    };
+    options.signal?.addEventListener('abort', onAbort, {once: true});
 
-    this.#frame.browsingContext.once('filedialogopened', info => {
+    const onFileDialogOpened = (info: Bidi.Input.FileDialogInfo) => {
       if (!info.element) {
         return;
       }
@@ -778,13 +773,15 @@ export class BidiPage extends Page {
         deferred.resolve(chooser);
         this.#fileChooserDeferreds.delete(deferred);
       }
-    });
+    };
+    this.#frame.browsingContext.on('filedialogopened', onFileDialogOpened);
 
     try {
       return await deferred.valueOrThrow();
-    } catch (error) {
+    } finally {
       this.#fileChooserDeferreds.delete(deferred);
-      throw error;
+      this.#frame.browsingContext.off('filedialogopened', onFileDialogOpened);
+      options.signal?.removeEventListener('abort', onAbort);
     }
   }
 
