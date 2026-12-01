@@ -659,9 +659,10 @@ export class CdpPage extends Page {
       ]);
       return result;
     } catch (error) {
-      this.#fileChooserDeferreds.delete(deferred);
+      deferred.reject(error as Error);
       throw error;
     } finally {
+      this.#fileChooserDeferreds.delete(deferred);
       options.signal?.removeEventListener('abort', onAbort);
       // Once nobody is waiting anymore, stop intercepting so that file choosers
       // opened later (e.g. by a user of a headful browser) are shown again.

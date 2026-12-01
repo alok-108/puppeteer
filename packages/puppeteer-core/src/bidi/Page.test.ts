@@ -4,9 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import {describe, it} from 'node:test';
+import {afterEach, describe, it} from 'node:test';
 
 import expect from 'expect';
+import sinon from 'sinon';
 
 import {EventEmitter} from '../common/EventEmitter.js';
 
@@ -113,6 +114,10 @@ function createMockBrowserContext(): BidiBrowserContext {
 }
 
 describe('BidiPage.waitForFileChooser', () => {
+  afterEach(() => {
+    sinon.restore();
+  });
+
   it('removes the filedialogopened listener when waitForFileChooser times out', async () => {
     const {browsingContext, getFileDialogListenerCount} =
       createMockBrowsingContext();
@@ -158,6 +163,75 @@ describe('BidiPage.waitForFileChooser', () => {
 
     const chooser = await chooserPromise;
     expect(chooser.isMultiple()).toBe(true);
+    expect(getFileDialogListenerCount()).toBe(0);
+  });
+
+  it('removes the abort signal listener when waitForFileChooser resolves or times out', async () => {
+    const {browsingContext, emitter, getFileDialogListenerCount} =
+      createMockBrowsingContext();
+    const page = BidiPage.from(
+      createMockBrowserContext(),
+      browsingContext,
+      () => {
+        return undefined;
+      },
+    );
+
+    const controller = new AbortController();
+    const addSpy = sinon.spy(controller.signal, 'addEventListener');
+    const removeSpy = sinon.spy(controller.signal, 'removeEventListener');
+
+    await expect(
+      page.waitForFileChooser({signal: controller.signal, timeout: 10}),
+    ).rejects.toThrow('Waiting for `FileChooser` failed: 10ms exceeded');
+    expect(addSpy.calledOnce).toBe(true);
+    expect(
+      removeSpy.calledOnceWithExactly('abort', addSpy.firstCall.args[1]),
+    ).toBe(true);
+    expect(getFileDialogListenerCount()).toBe(0);
+
+    const chooserPromise = page.waitForFileChooser({
+      signal: controller.signal,
+      timeout: 1000,
+    });
+    emitter.emit('filedialogopened', {
+      column: '0',
+      element: {sharedId: 'shared-1', handle: 'handle-1'},
+      multiple: false,
+    });
+    await chooserPromise;
+
+    expect(addSpy.calledTwice).toBe(true);
+    expect(
+      removeSpy.calledWithExactly('abort', addSpy.secondCall.args[1]),
+    ).toBe(true);
+    expect(removeSpy.calledTwice).toBe(true);
+    expect(getFileDialogListenerCount()).toBe(0);
+  });
+
+  it('resolves concurrent waitForFileChooser calls with the same chooser and removes all listeners', async () => {
+    const {browsingContext, emitter, getFileDialogListenerCount} =
+      createMockBrowsingContext();
+    const page = BidiPage.from(
+      createMockBrowserContext(),
+      browsingContext,
+      () => {
+        return undefined;
+      },
+    );
+
+    const first = page.waitForFileChooser({timeout: 1000});
+    const second = page.waitForFileChooser({timeout: 1000});
+    expect(getFileDialogListenerCount()).toBe(2);
+
+    emitter.emit('filedialogopened', {
+      column: '0',
+      element: {sharedId: 'shared-1', handle: 'handle-1'},
+      multiple: true,
+    });
+
+    const [chooser1, chooser2] = await Promise.all([first, second]);
+    expect(chooser1).toBe(chooser2);
     expect(getFileDialogListenerCount()).toBe(0);
   });
 });

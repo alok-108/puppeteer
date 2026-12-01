@@ -755,7 +755,7 @@ export class BidiPage extends Page {
     options.signal?.addEventListener('abort', onAbort, {once: true});
 
     const onFileDialogOpened = (info: Bidi.Input.FileDialogInfo) => {
-      if (!info.element) {
+      if (!info.element || !this.#fileChooserDeferreds.size) {
         return;
       }
       const chooser = new FileChooser(
@@ -769,9 +769,9 @@ export class BidiPage extends Page {
         ),
         info.multiple,
       );
-      for (const deferred of this.#fileChooserDeferreds) {
-        deferred.resolve(chooser);
-        this.#fileChooserDeferreds.delete(deferred);
+      for (const waiter of this.#fileChooserDeferreds) {
+        waiter.resolve(chooser);
+        this.#fileChooserDeferreds.delete(waiter);
       }
     };
     this.#frame.browsingContext.on('filedialogopened', onFileDialogOpened);
