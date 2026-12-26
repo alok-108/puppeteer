@@ -220,13 +220,40 @@ export class Cache {
     return installationDir;
   }
 
-  clear(): void {
-    fs.rmSync(this.#rootDir, {
-      force: true,
-      recursive: true,
-      maxRetries: 10,
-      retryDelay: 500,
-    });
+  clear(options?: {keep?: number}): void {
+    const keep = options?.keep;
+    if (keep === undefined || keep === 0) {
+      fs.rmSync(this.#rootDir, {
+        force: true,
+        recursive: true,
+        maxRetries: 10,
+        retryDelay: 500,
+      });
+      return;
+    }
+    if (!Number.isInteger(keep) || keep < 0) {
+      throw new Error(`Invalid keep count: ${keep}`);
+    }
+    const grouped = new Map<string, InstalledBrowser[]>();
+    for (const installed of this.getInstalledBrowsers()) {
+      const key = `${installed.browser}:${installed.platform}`;
+      const list = grouped.get(key) ?? [];
+      list.push(installed);
+      grouped.set(key, list);
+    }
+    for (const group of grouped.values()) {
+      if (group.length <= keep) {
+        continue;
+      }
+      const browser = group[0]!.browser;
+      group.sort((a, b) => {
+        return getVersionComparator(browser)(a.buildId, b.buildId);
+      });
+      const toRemove = group.slice(0, group.length - keep);
+      for (const item of toRemove) {
+        this.uninstall(item.browser, item.platform, item.buildId);
+      }
+    }
   }
 
   uninstall(

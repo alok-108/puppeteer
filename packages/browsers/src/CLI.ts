@@ -470,24 +470,50 @@ export class CLI {
           ? 'Removes all installed browsers from the specified cache directory'
           : `Removes all installed browsers from ${this.#cachePath}`,
         yargs => {
-          return this.#definePathParameter(yargs, true);
+          return this.#definePathParameter(yargs, true)
+            .option('keep', {
+              type: 'number',
+              desc: 'Keep the N newest installed versions per browser and platform',
+            })
+            .check(args => {
+              if (
+                args.keep !== undefined &&
+                (!Number.isInteger(args.keep) || args.keep < 0)
+              ) {
+                throw new Error('--keep must be a non-negative integer.');
+              }
+              return true;
+            })
+            .example(
+              '$0 clear --keep 1',
+              'Remove old browser versions while keeping the newest version of each browser',
+            );
         },
         async args => {
           const cacheDir = args.path ?? this.#cachePath;
           const rl = this.#rl ?? readline.createInterface({input, output});
-          rl.question(
-            `Do you want to permanently and recursively delete the content of ${cacheDir} (yes/No)? `,
-            answer => {
+          const prompt =
+            args.keep !== undefined
+              ? `Do you want to permanently delete all except the ${args.keep} newest version(s) per browser in ${cacheDir} (yes/No)? `
+              : `Do you want to permanently and recursively delete the content of ${cacheDir} (yes/No)? `;
+          await new Promise<void>(resolve => {
+            rl.question(prompt, answer => {
               rl.close();
               if (!['y', 'yes'].includes(answer.toLowerCase().trim())) {
                 console.log('Cancelled.');
+                resolve();
                 return;
               }
               const cache = new Cache(cacheDir);
-              cache.clear();
-              console.log(`${cacheDir} cleared.`);
-            },
-          );
+              cache.clear({keep: args.keep});
+              console.log(
+                args.keep !== undefined
+                  ? `Old browser versions in ${cacheDir} cleared (kept up to ${args.keep} per browser).`
+                  : `${cacheDir} cleared.`,
+              );
+              resolve();
+            });
+          });
         },
       )
       .command(

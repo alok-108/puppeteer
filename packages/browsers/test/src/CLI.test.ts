@@ -399,6 +399,51 @@ describe('CLI', function () {
       `Expected validation error, got: "${outputNegative}"`,
     );
   });
+
+  it('clears only old browser versions when --keep is passed', async () => {
+    for (const dir of [
+      path.join(tmpDir, 'chrome', 'linux-114.0.5735.90'),
+      path.join(tmpDir, 'chrome', 'linux-115.0.5790.102'),
+      path.join(tmpDir, 'chrome', 'linux-116.0.5845.96'),
+    ]) {
+      fs.mkdirSync(dir, {recursive: true});
+    }
+
+    await new CLI(tmpDir, createMockedReadlineInterface('yes')).run([
+      'npx',
+      '@puppeteer/browsers',
+      'clear',
+      `--path=${tmpDir}`,
+      '--keep=1',
+    ]);
+
+    assert.strictEqual(
+      fs.existsSync(path.join(tmpDir, 'chrome', 'linux-114.0.5735.90')),
+      false,
+    );
+    assert.strictEqual(
+      fs.existsSync(path.join(tmpDir, 'chrome', 'linux-115.0.5790.102')),
+      false,
+    );
+    assert.strictEqual(
+      fs.existsSync(path.join(tmpDir, 'chrome', 'linux-116.0.5845.96')),
+      true,
+    );
+  });
+
+  it('rejects invalid --keep values in clear', async () => {
+    const outputNegative = await runAndCaptureFailure(new CLI(tmpDir), [
+      'npx',
+      '@puppeteer/browsers',
+      'clear',
+      `--path=${tmpDir}`,
+      '--keep=-1',
+    ]);
+    assert.ok(
+      outputNegative.includes('--keep must be a non-negative integer'),
+      `Expected validation error, got: "${outputNegative}"`,
+    );
+  });
 });
 
 // Yargs logs the error and exits the process, so both have to be captured.

@@ -125,4 +125,54 @@ describe('Cache', () => {
       fs.rmSync(siblingDir, {recursive: true, force: true});
     }
   });
+
+  it('clears old browser versions while keeping the N newest per browser and platform', () => {
+    for (const dir of [
+      path.join(tmpDir, 'chrome', 'linux-114.0.5735.90'),
+      path.join(tmpDir, 'chrome', 'linux-115.0.5790.102'),
+      path.join(tmpDir, 'chrome', 'linux-116.0.5845.96'),
+      path.join(tmpDir, 'chrome', 'mac_arm-114.0.5735.90'),
+      path.join(tmpDir, 'firefox', 'linux-stable_128.0'),
+      path.join(tmpDir, 'firefox', 'linux-stable_129.0'),
+    ]) {
+      fs.mkdirSync(dir, {recursive: true});
+    }
+    cache.writeMetadata(Browser.CHROME, {
+      aliases: {
+        old: '114.0.5735.90',
+        stable: '116.0.5845.96',
+      },
+    });
+
+    cache.clear({keep: 1});
+
+    const remaining = cache
+      .getInstalledBrowsers()
+      .map(b => {
+        return `${b.browser}:${b.platform}:${b.buildId}`;
+      })
+      .sort();
+    assert.deepStrictEqual(remaining, [
+      'chrome:linux:116.0.5845.96',
+      'chrome:mac_arm:114.0.5735.90',
+      'firefox:linux:stable_129.0',
+    ]);
+    assert.deepStrictEqual(cache.readMetadata(Browser.CHROME), {
+      aliases: {
+        stable: '116.0.5845.96',
+      },
+    });
+
+    cache.clear({keep: 0});
+    assert.deepStrictEqual(cache.getInstalledBrowsers(), []);
+  });
+
+  it('throws on invalid keep count in clear()', () => {
+    assert.throws(() => {
+      cache.clear({keep: -1});
+    }, /Invalid keep count/);
+    assert.throws(() => {
+      cache.clear({keep: 1.5});
+    }, /Invalid keep count/);
+  });
 });

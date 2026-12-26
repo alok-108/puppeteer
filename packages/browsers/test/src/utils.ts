@@ -23,7 +23,7 @@ export function createMockedReadlineInterface(
   const waitForQuestion = Promise.withResolvers<void>();
   async function* readableGen() {
     await waitForQuestion.promise;
-    yield input;
+    yield input.endsWith('\n') ? input : `${input}\n`;
   }
 
   const readable = Readable.from(readableGen());
