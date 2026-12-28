@@ -659,15 +659,10 @@ export class CdpPage extends Page {
       timeout,
     });
 
-    if (options.signal) {
-      options.signal.addEventListener(
-        'abort',
-        () => {
-          deferred.reject(options.signal?.reason);
-        },
-        {once: true},
-      );
-    }
+    const onAbort = () => {
+      deferred.reject(options.signal?.reason);
+    };
+    options.signal?.addEventListener('abort', onAbort, {once: true});
 
     this.#fileChooserDeferreds.add(deferred);
     let enablePromise: Promise<void> | undefined;
@@ -686,9 +681,11 @@ export class CdpPage extends Page {
       ]);
       return result;
     } catch (error) {
-      this.#fileChooserDeferreds.delete(deferred);
+      deferred.reject(error as Error);
       throw error;
     } finally {
+      this.#fileChooserDeferreds.delete(deferred);
+      options.signal?.removeEventListener('abort', onAbort);
       // Once nobody is waiting anymore, stop intercepting so that file choosers
       // opened later (e.g. by a user of a headful browser) are shown again.
       if (this.#fileChooserDeferreds.size === 0) {
